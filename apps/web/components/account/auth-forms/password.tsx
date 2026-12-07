@@ -30,6 +30,10 @@ type Props = {
   handleEmailClear: () => void;
   handleAuthStep: (step: EAuthSteps) => void;
   nextPath: string | undefined;
+  // When true this form is shown as the initial combined login (email + password on
+  // one screen, single submit) instead of being reached after a separate email step.
+  // The email field becomes editable so password managers can fill the whole login at once.
+  emailEditable?: boolean;
 };
 
 type TPasswordFormValues = {
@@ -46,7 +50,7 @@ const defaultValues: TPasswordFormValues = {
 const authService = new AuthService();
 
 export const AuthPasswordForm = observer(function AuthPasswordForm(props: Props) {
-  const { email, isSMTPConfigured, handleAuthStep, handleEmailClear, mode, nextPath } = props;
+  const { email, isSMTPConfigured, handleAuthStep, handleEmailClear, mode, nextPath, emailEditable = false } = props;
   // plane imports
   const { t } = useTranslation();
   // ref
@@ -71,6 +75,8 @@ export const AuthPasswordForm = observer(function AuthPasswordForm(props: Props)
     if (showSmtpError) setShowSmtpError(false);
     setPasswordFormData((prev) => ({ ...prev, [key]: value }));
   };
+  // combined login: start in the email field unless it was pre-filled (e.g. ?email= link)
+  const focusEmail = emailEditable && !email;
 
   useEffect(() => {
     if (csrfPromise === undefined) {
@@ -78,6 +84,43 @@ export const AuthPasswordForm = observer(function AuthPasswordForm(props: Props)
       setCsrfPromise(promise);
     }
   }, [csrfPromise]);
+
+  // Password managers (1Password, Bitwarden, browser autofill) fill a field by writing
+  // `input.value` directly. React keeps its own value tracker, so a direct write followed
+  // by a plain `input` event never reaches React state and the submit button stays
+  // disabled. Native listeners on the form see those events regardless of React's
+  // tracker, so sync state from the DOM.
+  useEffect(() => {
+    const form = formRef.current;
+    if (!form) return;
+
+    // Match visible inputs by `name` (which equals the state key), not `id`: propel's InputField
+    // only applies the `id` after Base UI's field registers, a render after this effect runs.
+    const fieldKeys: (keyof TPasswordFormValues)[] = ["email", "password", "confirm_password"];
+
+    const syncField = (key: keyof TPasswordFormValues, value: string) =>
+      setPasswordFormData((prev) => (prev[key] === value ? prev : { ...prev, [key]: value }));
+
+    const syncFromEvent = (event: Event) => {
+      const target = event.target;
+      if (!(target instanceof HTMLInputElement) || target.type === "hidden") return;
+      const key = fieldKeys.find((k) => k === target.name);
+      if (key) syncField(key, target.value);
+    };
+
+    // a filler may have written the fields before this effect attached
+    for (const key of fieldKeys) {
+      const field = form.querySelector<HTMLInputElement>(`input[name="${key}"]:not([type="hidden"])`);
+      if (field && field.value) syncField(key, field.value);
+    }
+
+    form.addEventListener("input", syncFromEvent);
+    form.addEventListener("change", syncFromEvent);
+    return () => {
+      form.removeEventListener("input", syncFromEvent);
+      form.removeEventListener("change", syncFromEvent);
+    };
+  }, []);
 
   const redirectToUniqueCodeSignIn = async () => {
     handleAuthStep(EAuthSteps.UNIQUE_CODE);
@@ -125,12 +168,21 @@ export const AuthPasswordForm = observer(function AuthPasswordForm(props: Props)
 
   const isButtonDisabled = useMemo(
     () =>
+      // oxlint-disable-next-line no-unneeded-ternary
       !isSubmitting &&
       !!passwordFormData.password &&
+      (emailEditable ? !!passwordFormData.email : true) &&
       (mode === EAuthModes.SIGN_UP ? passwordFormData.password === passwordFormData.confirm_password : true)
         ? false
         : true,
-    [isSubmitting, mode, passwordFormData.confirm_password, passwordFormData.password]
+    [
+      isSubmitting,
+      mode,
+      emailEditable,
+      passwordFormData.email,
+      passwordFormData.confirm_password,
+      passwordFormData.password,
+    ]
   );
 
   const password = passwordFormData?.password ?? "";
@@ -162,6 +214,7 @@ export const AuthPasswordForm = observer(function AuthPasswordForm(props: Props)
       )}
       <form
         ref={formRef}
+        id={mode === EAuthModes.SIGN_IN ? "sign-in-form" : "sign-up-form"}
         className="flex flex-col"
         method="POST"
         action={`${API_BASE_URL}/auth/${mode === EAuthModes.SIGN_IN ? "sign-in" : "sign-up"}/`}
@@ -184,7 +237,7 @@ export const AuthPasswordForm = observer(function AuthPasswordForm(props: Props)
         }}
       >
         <input type="hidden" name="csrfmiddlewaretoken" />
-        <input type="hidden" value={passwordFormData.email} name="email" />
+        {!emailEditable && <input type="hidden" value={passwordFormData.email} name="email" />}
         {nextPath && <input type="hidden" value={nextPath} name="next_path" />}
         <InputField
           size="xl"
@@ -196,7 +249,10 @@ export const AuthPasswordForm = observer(function AuthPasswordForm(props: Props)
           value={passwordFormData.email}
           onChange={(e) => handleFormChange("email", e.target.value)}
           placeholder={t("auth.common.email.placeholder")}
-          disabled
+          autoComplete="username"
+          disabled={!emailEditable}
+          // oxlint-disable-next-line jsx_a11y/no-autofocus
+          autoFocus={focusEmail}
           endIcon={
             passwordFormData.email.length > 0 && (
               <button
@@ -228,8 +284,9 @@ export const AuthPasswordForm = observer(function AuthPasswordForm(props: Props)
               placeholder={t("auth.common.password.placeholder")}
               onFocus={() => setIsPasswordInputFocused(true)}
               onBlur={() => setIsPasswordInputFocused(false)}
-              autoComplete="off"
-              autoFocus
+              autoComplete={mode === EAuthModes.SIGN_IN ? "current-password" : "new-password"}
+              // oxlint-disable-next-line jsx_a11y/no-autofocus
+              autoFocus={!focusEmail}
               endIcon={
                 <button
                   type="button"
@@ -268,7 +325,7 @@ export const AuthPasswordForm = observer(function AuthPasswordForm(props: Props)
               placeholder={t("auth.common.password.confirm_password.placeholder")}
               onFocus={() => setIsRetryPasswordInputFocused(true)}
               onBlur={() => setIsRetryPasswordInputFocused(false)}
-              autoComplete="off"
+              autoComplete="new-password"
               endIcon={
                 <button
                   type="button"
