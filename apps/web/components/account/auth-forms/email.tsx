@@ -62,7 +62,7 @@ export const AuthEmailForm = observer(function AuthEmailForm(props: TAuthEmailFo
         onFocus={() => setIsFocused(true)}
         onBlur={() => setIsFocused(false)}
         placeholder={t("auth.common.email.placeholder")}
-        autoComplete="off"
+        autoComplete="username"
         autoFocus
         ref={inputRef}
         endIcon={
