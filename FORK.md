@@ -35,3 +35,10 @@ release (`APP_RELEASE` in Coolify).
   - Proposed upstream; drop these changes once a release contains them. Views saved with `module_id__in=None`
     return 400 on a backend without this change (e.g. the official image), so migrate them if upstream ships a
     different encoding.
+- **"Unassigned" work item filter**: the Assignees filter offers "Unassigned", sent as `assignee_id__in=None`.
+  - `apps/api/plane/utils/filters/filterset.py`: `assignee_id` / `assignee_id__in` accept `None` (no assignee
+    link), alone or OR-ed with user IDs. Test: `apps/api/plane/tests/unit/utils/test_issue_assignee_filters.py`.
+  - `packages/utils/src/work-item-filters/configs/filters/user.ts` and
+    `apps/web/hooks/work-item-filters/use-work-item-filters-config.tsx`: the "Unassigned" option.
+  - "Unassigned" = no assignee link at all, the rule the list, board and group-by use (assignees who left the
+    project still count). Same 400 caveat as "No module" for views saved with `assignee_id__in=None`.
