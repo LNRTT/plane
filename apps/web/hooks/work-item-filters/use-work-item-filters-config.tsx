@@ -53,6 +53,7 @@ import {
   getTargetDateFilterConfig,
   getUpdatedAtFilterConfig,
   isLoaderReady,
+  NO_ASSIGNEE_FILTER_VALUE,
 } from "@plane/utils";
 // store hooks
 import { useCycle } from "@/hooks/store/use-cycle";
@@ -241,6 +242,7 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
   );
 
   // assignee filter config
+  const noAssigneeLabel = t("unassigned");
   const assigneeFilterConfig = useMemo(
     () =>
       getAssigneeFilterConfig<TWorkItemFilterProperty>("assignee_id")({
@@ -248,17 +250,21 @@ export const useWorkItemFiltersConfig = (props: TUseWorkItemFiltersConfigProps):
         isEnabled: isFilterEnabled("assignee_id") && members !== undefined,
         filterIcon: MembersOutline,
         members: members ?? [],
-        getOptionIcon: (memberDetails) => (
-          <Avatar
-            alt={memberDetails.display_name}
-            fallback={memberDetails.display_name?.[0]?.toUpperCase()}
-            src={getFileURL(memberDetails.avatar_url)}
-            size="2xs"
-          />
-        ),
+        noAssigneeLabel,
+        getOptionIcon: (memberDetails) =>
+          memberDetails.id === NO_ASSIGNEE_FILTER_VALUE ? (
+            <MembersOutline className="h-3 w-3 flex-shrink-0" />
+          ) : (
+            <Avatar
+              alt={memberDetails.display_name}
+              fallback={memberDetails.display_name?.[0]?.toUpperCase()}
+              src={getFileURL(memberDetails.avatar_url)}
+              size="2xs"
+            />
+          ),
         ...operatorConfigs,
       }),
-    [isFilterEnabled, members, operatorConfigs, filterLabels.assignee_id]
+    [isFilterEnabled, members, noAssigneeLabel, operatorConfigs, filterLabels.assignee_id]
   );
 
   // mention filter config
