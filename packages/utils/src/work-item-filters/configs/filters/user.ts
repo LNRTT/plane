@@ -5,7 +5,7 @@
  */
 
 // plane imports
-import type { TFilterProperty } from "@plane/types";
+import type { IUserLite, TFilterProperty } from "@plane/types";
 import { EQUALITY_OPERATOR, COLLECTION_OPERATOR } from "@plane/types";
 // local imports
 import type { TCreateFilterConfig, TCreateUserFilterParams } from "../../../rich-filters";
@@ -16,7 +16,13 @@ import { createFilterConfig, createOperatorConfigEntry, getMemberMultiSelectConf
 /**
  * Assignee filter specific params
  */
-export type TCreateAssigneeFilterParams = TCreateUserFilterParams;
+export type TCreateAssigneeFilterParams = TCreateUserFilterParams & {
+  /** When set, adds an option with this label that matches work items without an assignee */
+  noAssigneeLabel?: string;
+};
+
+/** Filter value for work items without an assignee, understood by the API's assignee_id filters */
+export const NO_ASSIGNEE_FILTER_VALUE = "None";
 
 /**
  * Get the assignee filter config
@@ -34,10 +40,27 @@ export const getAssigneeFilterConfig =
       icon: params.filterIcon,
       supportedOperatorConfigsMap: new Map([
         createOperatorConfigEntry(COLLECTION_OPERATOR.IN, params, (updatedParams) =>
-          getMemberMultiSelectConfig(updatedParams, EQUALITY_OPERATOR.EXACT)
+          getMemberMultiSelectConfig(
+            {
+              ...updatedParams,
+              members: params.noAssigneeLabel
+                ? [getNoAssigneeOption(params.noAssigneeLabel), ...updatedParams.members]
+                : updatedParams.members,
+            },
+            EQUALITY_OPERATOR.EXACT
+          )
         ),
       ]),
     });
+
+const getNoAssigneeOption = (label: string): IUserLite => ({
+  id: NO_ASSIGNEE_FILTER_VALUE,
+  display_name: label,
+  first_name: label,
+  last_name: "",
+  avatar_url: "",
+  is_bot: false,
+});
 
 // ------------ Mention filter ------------
 

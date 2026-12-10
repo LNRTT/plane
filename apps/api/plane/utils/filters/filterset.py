@@ -9,7 +9,7 @@ from django.db import models
 from django.db.models import Exists, OuterRef, Q
 from django_filters import FilterSet, filters
 
-from plane.db.models import Issue, ModuleIssue
+from plane.db.models import Issue, IssueAssignee, ModuleIssue
 
 # Value of a relation filter that matches work items with no related object
 # (same convention as the legacy GET filters, e.g. module=None).
@@ -155,8 +155,8 @@ class BaseFilterSet(FilterSet):
 class IssueFilterSet(BaseFilterSet):
     # Custom filter methods to handle soft delete exclusion for relations
 
-    assignee_id = filters.UUIDFilter(method="filter_assignee_id")
-    assignee_id__in = UUIDInFilter(method="filter_assignee_id_in", lookup_expr="in")
+    assignee_id = UUIDOrNoneFilter(method="filter_assignee_id")
+    assignee_id__in = UUIDOrNoneInFilter(method="filter_assignee_id_in", lookup_expr="in")
 
     cycle_id = filters.UUIDFilter(method="filter_cycle_id")
     cycle_id__in = UUIDInFilter(method="filter_cycle_id_in", lookup_expr="in")
@@ -233,18 +233,26 @@ class IssueFilterSet(BaseFilterSet):
     # Filter methods with soft delete exclusion for relations
 
     def filter_assignee_id(self, queryset, name, value):
-        """Filter by assignee ID, excluding soft deleted users"""
-        return Q(
-            issue_assignee__assignee_id=value,
-            issue_assignee__deleted_at__isnull=True,
-        )
+        """Filter by assignee ID, excluding soft deleted users; None matches work items without an assignee"""
+        return self._assignee_q([value])
 
     def filter_assignee_id_in(self, queryset, name, value):
-        """Filter by assignee IDs (in), excluding soft deleted users"""
-        return Q(
-            issue_assignee__assignee_id__in=value,
-            issue_assignee__deleted_at__isnull=True,
+        """Filter by assignee IDs (in), excluding soft deleted users; None matches work items without an assignee"""
+        return self._assignee_q(value)
+
+    def _assignee_q(self, values):
+        # Exists instead of a join, for the same reason as _module_q.
+        # IssueAssignee.objects already skips removed assignees (soft deleted).
+        assignee_ids = [value for value in values if value != NO_VALUE]
+        q = (
+            Q(Exists(IssueAssignee.objects.filter(issue_id=OuterRef("pk"), assignee_id__in=assignee_ids)))
+            if assignee_ids
+            else Q()
         )
+        if NO_VALUE in values:
+            # Same assignees the list and board show (assignee_ids in issue_queryset_grouper).
+            q |= Q(~Exists(IssueAssignee.objects.filter(issue_id=OuterRef("pk"))))
+        return q
 
     def filter_cycle_id(self, queryset, name, value):
         """Filter by cycle ID, excluding soft deleted cycles"""
