@@ -46,12 +46,20 @@ jobs:
           registry: ghcr.io
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
+      - id: version
+        run: |
+          version="${GITHUB_REF_NAME%-lnrt.*}"
+          [[ "$version" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "not a release tag: $GITHUB_REF_NAME" >&2; exit 1; }
+          echo "version=$version" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@v6
         with:
           context: ./apps/api
           file: ./apps/api/Dockerfile.api
           platforms: linux/amd64
           push: true
+          # The API reports this as the instance version (/api/instances/). Upstream uses the bare release tag.
+          build-args: |
+            APP_VERSION=${{ steps.version.outputs.version }}
           tags: |
             ghcr.io/lnrtt/plane-backend:${{ github.ref_name }}
             ghcr.io/lnrtt/plane-backend:sha-${{ github.sha }}

@@ -26,6 +26,8 @@ release (`APP_RELEASE` in Coolify).
     instances (password on, magic code off) email and password are on one form, with `autocomplete`
     tokens and DOM-to-state sync for autofill.
 - `.github/workflows/lnrt-build-web.yml`: builds and pushes the web and backend images to GHCR.
+  It passes `APP_VERSION` (the upstream tag without `-lnrt.N`) to the backend image: since v1.5.2 the API reads the
+  instance version only from there, and without it `/api/instances/` shows an empty version.
 - **"No module" work item filter**: the Module filter offers "No module", sent as `module_id__in=None`.
   - `apps/api/plane/utils/filters/filterset.py`: `module_id` / `module_id__in` accept `None` (no active
     module link), alone or OR-ed with module IDs. Test: `apps/api/plane/tests/unit/utils/test_issue_module_filters.py`.
