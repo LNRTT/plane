@@ -16,6 +16,8 @@ release (`APP_RELEASE` in Coolify).
 3. Tag `vX.Y.Z-lnrt.1`, wait for both images, then in Coolify set `APP_RELEASE=vX.Y.Z` and the web and
    backend image tags.
 4. Check `/api/instances/` (version), sign-in with 1Password, and the Plane MCP.
+5. Keep the old state as branch `lnrt-vOLD` (e.g. `lnrt-v1.5.1`), then move `lnrt` to the new one. This is a
+   force-push, because each release starts from a new upstream tag: use `--force-with-lease` with the old SHA.
 
 ## Fork changes
 
